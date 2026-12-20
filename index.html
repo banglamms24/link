@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Video Link Finder</title>
+<meta name="description" content="Paste any webpage link and get the video links found on it.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎞️</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #eceae4;
+    --surface: #f8f7f3;
+    --ink: #17181c;
+    --muted: #5c5f68;
+    --line: #cfcdc4;
+    --accent: #0a6b66;
+    --accent-ink: #ffffff;
+    --warn: #8a4b00;
+    --err: #a32020;
+    --radius: 10px;
+    --font-ui: "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --font-mono: "DM Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #101216;
+      --surface: #181b21;
+      --ink: #ecebe6;
+      --muted: #9a9ea8;
+      --line: #2b2f38;
+      --accent: #f2b53d;
+      --accent-ink: #1a1405;
+      --warn: #f2b53d;
+      --err: #ff8a80;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-ui);
+    font-size: 16px;
+    line-height: 1.5;
+  }
+  main {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 40px 18px 72px;
+  }
+  h1 {
+    font-size: clamp(2rem, 7vw, 3.4rem);
+    line-height: 1.02;
+    letter-spacing: -0.02em;
+    margin: 0 0 10px;
+    font-weight: 700;
+  }
+  .lede { color: var(--muted); margin: 0 0 28px; max-width: 52ch; }
+
+  .finder {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 14px;
+  }
+  label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 6px; }
+  .row { display: flex; gap: 10px; }
+  input[type="url"], input[type="text"], select {
+    width: 100%;
+    font: 500 .95rem var(--font-mono);
+    color: var(--ink);
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 13px 12px;
+    min-width: 0;
+  }
+  select { font-family: var(--font-ui); font-size: .95rem; }
+  button {
+    font: 700 .95rem var(--font-ui);
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 12px 18px;
+    cursor: pointer;
+    background: var(--accent);
+    color: var(--accent-ink);
+    white-space: nowrap;
+  }
+  button.ghost {
+    background: transparent;
+    color: var(--ink);
+    border-color: var(--line);
+    font-weight: 500;
+    padding: 8px 12px;
+    font-size: .85rem;
+  }
+  button:disabled { opacity: .55; cursor: progress; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  details { margin-top: 12px; }
+  summary { cursor: pointer; color: var(--muted); font-size: .88rem; }
+  .opts { display: grid; gap: 10px; margin-top: 10px; }
+  .opts .custom { display: none; }
+  .opts.show-custom .custom { display: block; }
+
+  #status { min-height: 1.5em; margin: 18px 2px 6px; font-size: .92rem; color: var(--muted); }
+  #status.error { color: var(--err); }
+  #status.warn { color: var(--warn); }
+
+  .toolbar { display: none; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin: 6px 0 12px; }
+  .toolbar.on { display: flex; }
+  .toolbar h2 { margin: 0; font-size: 1.15rem; }
+  .toolbar .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  ul#results { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  .item {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--accent);
+    border-radius: var(--radius);
+    padding: 12px 14px;
+  }
+  .item.embed { border-left-color: var(--muted); }
+  .meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: .8rem; color: var(--muted); margin-bottom: 6px; }
+  .badge {
+    font-family: var(--font-mono);
+    font-weight: 500;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 1px 7px;
+    color: var(--ink);
+  }
+  .url {
+    font-family: var(--font-mono);
+    font-size: .82rem;
+    word-break: break-all;
+    overflow-wrap: anywhere;
+    margin: 0 0 10px;
+  }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btns a { text-decoration: none; }
+  .btns a.ghost {
+    display: inline-block;
+    border: 1px solid var(--line);
+    color: var(--ink);
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: .85rem;
+  }
+  video { width: 100%; max-height: 60vh; margin-top: 10px; border-radius: 8px; background: #000; }
+
+  .notes { margin-top: 36px; font-size: .88rem; color: var(--muted); max-width: 62ch; }
+  .notes h3 { font-size: .95rem; color: var(--ink); margin: 0 0 6px; }
+  .notes ul { padding-left: 1.1em; margin: 0; }
+  .notes li { margin-bottom: 4px; }
+
+  @media (max-width: 520px) {
+    main { padding-top: 28px; }
+    .row { flex-direction: column; }
+    button { width: 100%; padding: 14px 18px; }
+    .btns button, .btns a.ghost { flex: 1 1 auto; text-align: center; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .item { animation: fade .18s ease-out both; }
+    @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Video Link Finder</h1>
+  <p class="lede">Paste the link of any webpage. This tool reads the page and lists the video links it finds, so you can copy, open or preview them.</p>
+
+  <section class="finder">
+    <label for="pageUrl">Webpage link</label>
+    <div class="row">
+      <input id="pageUrl" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://example.com/some-page" autocomplete="off">
+      <button id="go" type="button">Find videos</button>
+    </div>
+    <details>
+      <summary>Advanced</summary>
+      <div class="opts" id="opts">
+        <div>
+          <label for="proxy">Fetch through</label>
+          <select id="proxy">
+            <option value="auto">Auto (tries each proxy)</option>
+            <option value="allorigins">AllOrigins</option>
+            <option value="corsproxy">corsproxy.io</option>
+            <option value="codetabs">CodeTabs</option>
+            <option value="custom">My own proxy</option>
+          </select>
+        </div>
+        <div class="custom">
+          <label for="customProxy">Proxy prefix (the page link is added to the end, URL-encoded)</label>
+          <input id="customProxy" type="text" placeholder="https://my-worker.example.workers.dev/?url=" spellcheck="false">
+        </div>
+      </div>
+    </details>
+  </section>
+
+  <div id="status" role="status" aria-live="polite"></div>
+
+  <div class="toolbar" id="toolbar">
+    <h2 id="count"></h2>
+    <div class="acts">
+      <button class="ghost" id="copyAll" type="button">Copy all</button>
+      <button class="ghost" id="saveTxt" type="button">Download .txt</button>
+    </div>
+  </div>
+  <ul id="results"></ul>
+
+  <section class="notes">
+    <h3>Good to know</h3>
+    <ul>
+      <li>Browsers block reading other websites directly, so the page is fetched through a free public proxy. Don't paste private or logged-in links.</li>
+      <li>Sites like YouTube, Netflix or Facebook hide the real file behind scripts. For those you will only see embed links, not downloadable files.</li>
+      <li>Pages that load their videos with JavaScript after opening may show nothing. A direct video link (.mp4, .m3u8, .webm) always works.</li>
+      <li>Only save videos you have the right to use.</li>
+    </ul>
+  </section>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  var $ = function (id) { return document.getElementById(id); };
+  var urlInput = $("pageUrl"), goBtn = $("go"), statusEl = $("status"),
+      resultsEl = $("results"), toolbar = $("toolbar"), countEl = $("count"),
+      proxySel = $("proxy"), customInput = $("customProxy"), optsEl = $("opts");
+
+  var VIDEO_EXT = "mp4|m3u8|webm|mkv|mov|m4v|mpd|flv|3gp|ogv";
+  var EXT_RE = new RegExp("\\.(" + VIDEO_EXT + ")(?:$|[?#])", "i");
+  var RAW_RE = new RegExp("https?:\\/\\/[^\\s\"'<>\\\\)\\]\\[{}]+?\\.(?:" + VIDEO_EXT + ")(?:\\?[^\\s\"'<>\\\\)\\]\\[{}]*)?", "gi");
+  var EMBED_HOSTS = /(youtube\.com|youtube-nocookie\.com|youtu\.be|vimeo\.com|dailymotion\.com|facebook\.com\/plugins|player\.twitch\.tv|streamable\.com|rumble\.com|tiktok\.com|ok\.ru|vk\.com\/video_ext|bitchute\.com\/embed|odysee\.com|loom\.com\/embed|wistia\.(com|net)|jwplatform\.com|players\.brightcove\.net)/i;
+
+  var PROXIES = {
+    allorigins: function (u) { return "https://api.allorigins.win/raw?url=" + encodeURIComponent(u); },
+    corsproxy:  function (u) { return "https://corsproxy.io/?url=" + encodeURIComponent(u); },
+    codetabs:   function (u) { return "https://api.codetabs.com/v1/proxy?quest=" + encodeURIComponent(u); }
+  };
+
+  var found = [];
+
+  proxySel.addEventListener("change", function () {
+    optsEl.classList.toggle("show-custom", proxySel.value === "custom");
+  });
+  goBtn.addEventListener("click", run);
+  urlInput.addEventListener("keydown", function (e) { if (e.key === "Enter") run(); });
+  $("copyAll").addEventListener("click", function () { copyText(found.map(function (f) { return f.url; }).join("\n"), $("copyAll")); });
+  $("saveTxt").addEventListener("click", saveTxt);
+
+  function setStatus(msg, cls) {
+    statusEl.textContent = msg || "";
+    statusEl.className = cls || "";
+  }
+
+  function normalizeInput(v) {
+    v = (v || "").trim();
+    if (!v) return "";
+    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(v)) v = "https://" + v;
+    try { return new URL(v).href; } catch (e) { return ""; }
+  }
+
+  function typeOf(u, kind) {
+    if (kind === "embed") return "EMBED";
+    var m = u.match(EXT_RE);
+    return m ? m[1].toUpperCase() : "VIDEO";
+  }
+
+  function cleanRaw(t) {
+    return t
+      .replace(/\\u0026/gi, "&")
+      .replace(/\\u002F/gi, "/")
+      .replace(/\\\//g, "/")
+      .replace(/&amp;/gi, "&");
+  }
+
+  function addFound(map, rawUrl, base, source, kind) {
+    if (!rawUrl) return;
+    rawUrl = rawUrl.trim();
+    if (!rawUrl || /^(data|blob|javascript):/i.test(rawUrl)) return;
+    var abs;
+    try { abs = new URL(rawUrl, base).href; } catch (e) { return; }
+    if (!/^https?:/i.test(abs)) return;
+    if (map.has(abs)) return;
+    map.set(abs, { url: abs, source: source, kind: kind || "file", type: typeOf(abs, kind) });
+  }
+
+  function extract(html, pageUrl) {
+    var map = new Map();
+    var doc = new DOMParser().parseFromString(html, "text/html");
+    var baseEl = doc.querySelector("base[href]");
+    var base = pageUrl;
+    if (baseEl) { try { base = new URL(baseEl.getAttribute("href"), pageUrl).href; } catch (e) {} }
+
+    doc.querySelectorAll("video[src]").forEach(function (n) { addFound(map, n.getAttribute("src"), base, "video tag"); });
+    doc.querySelectorAll("video source[src], audio source[src]").forEach(function (n) {
+      var t = (n.getAttribute("type") || "").toLowerCase();
+      if (t && t.indexOf("audio") === 0) return;
+      addFound(map, n.getAttribute("src"), base, "source tag");
+    });
+    doc.querySelectorAll("video[data-src], source[data-src], video[data-video-src]").forEach(function (n) {
+      addFound(map, n.getAttribute("data-src") || n.getAttribute("data-video-src"), base, "lazy video tag");
+    });
+
+    var metaSel = [
+      'meta[property="og:video"]', 'meta[property="og:video:url"]', 'meta[property="og:video:secure_url"]',
+      'meta[name="twitter:player:stream"]', 'meta[itemprop="contentUrl"]', 'meta[name="twitter:player"]'
+    ].join(",");
+    doc.querySelectorAll(metaSel).forEach(function (n) {
+      var v = n.getAttribute("content");
+      var isFile = EXT_RE.test(v || "");
+      addFound(map, v, base, "page meta", isFile ? "file" : "embed");
+    });
+
+    doc.querySelectorAll('link[rel="preload"][as="video"]').forEach(function (n) { addFound(map, n.getAttribute("href"), base, "preload link"); });
+
+    doc.querySelectorAll("a[href]").forEach(function (n) {
+      var h = n.getAttribute("href");
+      if (EXT_RE.test(h)) addFound(map, h, base, "page link");
+    });
+
+    doc.querySelectorAll("iframe[src], iframe[data-src]").forEach(function (n) {
+      var s = n.getAttribute("src") || n.getAttribute("data-src");
+      if (s && EMBED_HOSTS.test(s)) addFound(map, s, base, "embedded player", "embed");
+    });
+
+    doc.querySelectorAll('script[type="application/ld+json"]').forEach(function (n) {
+      try {
+        walkJson(JSON.parse(n.textContent), function (k, v) {
+          if ((k === "contentUrl") && typeof v === "string") addFound(map, v, base, "structured data");
+          if ((k === "embedUrl") && typeof v === "string") addFound(map, v, base, "structured data", "embed");
+        });
+      } catch (e) {}
+    });
+
+    var cleaned = cleanRaw(html);
+    var m;
+    RAW_RE.lastIndex = 0;
+    while ((m = RAW_RE.exec(cleaned)) !== null) addFound(map, m[0], base, "page code");
+
+    return Array.from(map.values());
+  }
+
+  function walkJson(node, cb) {
+    if (Array.isArray(node)) { node.forEach(function (n) { walkJson(n, cb); }); return; }
+    if (node && typeof node === "object") {
+      Object.keys(node).forEach(function (k) { cb(k, node[k]); walkJson(node[k], cb); });
+    }
+  }
+
+  function withTimeout(url, ms) {
+    var ctrl = new AbortController();
+    var t = setTimeout(function () { ctrl.abort(); }, ms);
+    return fetch(url, { signal: ctrl.signal, redirect: "follow" })
+      .then(function (r) { clearTimeout(t); return r; })
+      .catch(function (e) { clearTimeout(t); throw e; });
+  }
+
+  function fetchPage(target) {
+    var order;
+    var choice = proxySel.value;
+    if (choice === "auto") order = ["allorigins", "corsproxy", "codetabs"];
+    else order = [choice];
+
+    var idx = 0;
+    var lastErr = "No response";
+    function next() {
+      if (idx >= order.length) return Promise.reject(new Error(lastErr));
+      var key = order[idx++];
+      var proxied;
+      if (key === "custom") {
+        var pre = customInput.value.trim();
+        if (!pre) return Promise.reject(new Error("Enter your proxy prefix first."));
+        proxied = pre + encodeURIComponent(target);
+      } else {
+        proxied = PROXIES[key](target);
+      }
+      setStatus("Reading the page" + (order.length > 1 ? " (" + idx + "/" + order.length + ")" : "") + "…");
+      return withTimeout(proxied, 18000)
+        .then(function (r) {
+          if (!r.ok) throw new Error("Proxy returned " + r.status);
+          return r.text();
+        })
+        .then(function (t) {
+          if (!t || t.length < 20) throw new Error("Empty response");
+          return t;
+        })
+        .catch(function (e) {
+          lastErr = e.name === "AbortError" ? "Timed out" : e.message;
+          return next();
+        });
+    }
+    return next();
+  }
+
+  function run() {
+    var target = normalizeInput(urlInput.value);
+    if (!target) { setStatus("Enter a valid link, for example https://example.com/page", "error"); urlInput.focus(); return; }
+    urlInput.value = target;
+    resultsEl.textContent = "";
+    toolbar.classList.remove("on");
+    found = [];
+    goBtn.disabled = true;
+
+    // Direct video link: no fetching needed.
+    if (EXT_RE.test(target)) {
+      found = [{ url: target, source: "your link", kind: "file", type: typeOf(target) }];
+      render();
+      setStatus("That link is already a direct video file.");
+      goBtn.disabled = false;
+      return;
+    }
+
+    setStatus("Reading the page…");
+    fetchPage(target)
+      .then(function (html) {
+        found = extract(html, target);
+        found.sort(function (a, b) { return (a.kind === "embed") - (b.kind === "embed"); });
+        render();
+        if (!found.length) {
+          var hint = EMBED_HOSTS.test(target)
+            ? "This site doesn't expose a downloadable video file. Only the player page itself is available."
+            : "No video links found. The page may load its videos with JavaScript, or protect them.";
+          setStatus(hint, "warn");
+        } else {
+          setStatus("");
+        }
+      })
+      .catch(function (e) {
+        setStatus("Could not read that page (" + e.message + "). Try another proxy under Advanced, or check the link.", "error");
+      })
+      .then(function () { goBtn.disabled = false; });
+  }
+
+  function mk(tag, cls, text) {
+    var el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text != null) el.textContent = text;
+    return el;
+  }
+
+  function render() {
+    resultsEl.textContent = "";
+    if (!found.length) { toolbar.classList.remove("on"); return; }
+    toolbar.classList.add("on");
+    var files = found.filter(function (f) { return f.kind !== "embed"; }).length;
+    var embeds = found.length - files;
+    countEl.textContent = found.length + (found.length === 1 ? " link found" : " links found") +
+      (embeds && files ? " (" + files + " files, " + embeds + " embeds)" : "");
+
+    found.forEach(function (f) {
+      var li = mk("li", "item" + (f.kind === "embed" ? " embed" : ""));
+      var meta = mk("div", "meta");
+      meta.appendChild(mk("span", "badge", f.type));
+      meta.appendChild(mk("span", null, "from " + f.source));
+      li.appendChild(meta);
+      li.appendChild(mk("p", "url", f.url));
+
+      var btns = mk("div", "btns");
+      var copy = mk("button", "ghost", "Copy");
+      copy.type = "button";
+      copy.addEventListener("click", function () { copyText(f.url, copy); });
+      btns.appendChild(copy);
+
+      var open = mk("a", "ghost", "Open");
+      open.href = f.url; open.target = "_blank"; open.rel = "noopener noreferrer";
+      btns.appendChild(open);
+
+      if (canPreview(f)) {
+        var pv = mk("button", "ghost", "Preview");
+        pv.type = "button";
+        pv.addEventListener("click", function () { togglePreview(li, f, pv); });
+        btns.appendChild(pv);
+      }
+      li.appendChild(btns);
+      resultsEl.appendChild(li);
+    });
+  }
+
+  function canPreview(f) {
+    if (f.kind === "embed") return false;
+    var v = document.createElement("video");
+    if (f.type === "M3U8") return !!v.canPlayType("application/vnd.apple.mpegurl");
+    if (f.type === "MPD" || f.type === "FLV" || f.type === "MKV" || f.type === "3GP") return false;
+    return true;
+  }
+
+  function togglePreview(li, f, btn) {
+    var existing = li.querySelector("video");
+    if (existing) { existing.pause(); existing.remove(); btn.textContent = "Preview"; return; }
+    var v = document.createElement("video");
+    v.controls = true; v.playsInline = true; v.preload = "metadata";
+    v.src = f.url;
+    v.addEventListener("error", function () {
+      v.remove(); btn.textContent = "Preview";
+      setStatus("This video can't be previewed here (the site may block hotlinking). Try Open instead.", "warn");
+    });
+    li.appendChild(v);
+    btn.textContent = "Hide preview";
+  }
+
+  function copyText(text, btn) {
+    var done = function () {
+      var old = btn.textContent;
+      btn.textContent = "Copied";
+      setTimeout(function () { btn.textContent = old; }, 1400);
+    };
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text); done(); });
+    } else { fallbackCopy(text); done(); }
+  }
+  function fallbackCopy(text) {
+    var ta = document.createElement("textarea");
+    ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); } catch (e) {}
+    ta.remove();
+  }
+
+  function saveTxt() {
+    var blob = new Blob([found.map(function (f) { return f.url; }).join("\n") + "\n"], { type: "text/plain" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "video-links.txt";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  }
+
+  // Support ?url=... so a result page can be shared.
+  try {
+    var q = new URLSearchParams(location.search).get("url");
+    if (q) { urlInput.value = q; run(); }
+  } catch (e) {}
+})();
+</script>
+</body>
+</html>
